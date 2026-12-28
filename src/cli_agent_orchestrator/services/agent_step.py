@@ -684,7 +684,7 @@ async def run_agent_step(
             the step has succeeded and its result is persisted; ``True`` means the
             terminal was kept, so neither the exit command nor the delete runs.
             Every other teardown in this function (cancellation, extraction
-            failure, provider error) ignores it, and so do the paths that leave
+            failure, provider error, ``produces_failed``) ignores it, and so do the paths that leave
             the terminal alive on purpose. A hook that raises is logged and read
             as ``False``. Default None = behavior unchanged; only the run-step
             route passes one, for a handoff.
@@ -697,12 +697,12 @@ async def run_agent_step(
             unchanged (no persistence). Failure-path persistence (state="error")
             remains the HTTP handler's responsibility, since only the handler
             can distinguish which exception type occurred.
-        produces: Files that this step has to write (issue #639), relative to
-            ``working_directory``. They are read before the terminal is created or
-            reused, and again after the answer. Then the step fails with
-            ``kind="produces_failed"`` unless each one is new or changed and not empty.
-            Not usable with ``use_worktree``, whose directory does not exist yet at the
-            first read; the run-step route refuses that. Default None = no file is read.
+        produces: Files to write (issue #639), relative to ``working_directory``.
+            Read before the terminal is created and again after the answer.
+            The step fails with ``kind="produces_failed"`` unless each file is
+            new or changed and not empty. The run-step route rejects ``produces``
+            with ``use_worktree`` or ``reuse_terminal_id`` because the directory
+            is unknown at the first read. The default ``None`` reads no files.
 
     Returns:
         ``AgentStepResult`` with status COMPLETED — ONLY on success.
@@ -712,7 +712,8 @@ async def run_agent_step(
             the terminal reached ``TerminalStatus.ERROR`` (``kind="error"``), the
             provider refused the call in band (``kind="provider_error"``), or a file in
             ``produces`` fails its check (``kind="produces_failed"``).
-            ``terminal_id`` carries the terminal so the caller can clean up; see
+            ``terminal_id`` is None if the initial ``produces`` check fails.
+            Otherwise it carries the terminal so the caller can clean up; see
             ``StepExecutionError`` for when the step has deleted it.
         StepCancelledError: ``cancel_event`` fired during the completion wait
             (issue #409b) — a cancellation, NOT a run-failure (do not retry).
